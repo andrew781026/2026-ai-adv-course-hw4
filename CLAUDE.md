@@ -26,6 +26,7 @@ npm run postman            # 重生 OpenAPI 並產生 Postman Collection（不�
 - 所有 Vitest 測試必須使用記憶體/獨立 SQLite，不得修改專案 `database.sqlite`
 - Playwright E2E 僅使用已啟動服務，不得設定 `webServer`；此測試會寫入開發 DB 並連綠界 staging
 - GitHub Actions CI（`.github/workflows/test.yml`）只跑 Unit 與 Integration Test，不跑 E2E
+- `main` 已啟用分支保護：不得直接 commit／push 到 main，一律開分支 → PR → CI（Test）通過後合併
 - 套件管理使用 npm（`package-lock.json`）
 - 功能開發使用 docs/plans/ 記錄計畫；完成後移至 docs/plans/archive/
 

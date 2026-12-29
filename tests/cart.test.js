@@ -55,6 +55,24 @@ describe('Cart API', () => {
     expect(res.body.data).toHaveProperty('quantity', 3);
   });
 
+  it.each([0, -5, 1.5, '3abc', null, '', []])(
+    'should reject invalid PATCH quantity %j (guest mode)',
+    async (quantity) => {
+      const res = await request(app)
+        .patch(`/api/cart/${cartItemId}`)
+        .set('X-Session-Id', sessionId)
+        .send({ quantity });
+
+      expect(res.status).toBe(400);
+      expect(res.body.data).toBeNull();
+      expect(res.body.error).toBe('VALIDATION_ERROR');
+
+      const cart = await request(app).get('/api/cart').set('X-Session-Id', sessionId);
+      const item = cart.body.data.items.find((i) => i.id === cartItemId);
+      expect(item.quantity).toBe(3);
+    }
+  );
+
   it('should remove cart item (guest mode)', async () => {
     const res = await request(app)
       .delete(`/api/cart/${cartItemId}`)

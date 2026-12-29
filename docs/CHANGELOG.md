@@ -11,6 +11,11 @@
 - `scripts/generate-postman.js` 產生結果固定，同一份 OpenAPI 重跑不再出現亂數差異
 
 ### Fixed
+- `GET /api/orders/:id` 改用 `findOrderForUser`，他人訂單回 404（修正 IDOR）
+- `isTradePaid`：已付款結果缺少 `CheckMacValue` 時視為驗簽失敗，不再略過
+- 免運門檻改為「滿」1,500 元（`>=`），還原被 `it.skip` 的 1,500 元邊界測試
+- `PATCH /api/cart/:itemId` 改用 `parsePositiveInteger`，0、負數、小數等數量回 400
+- 新增 `docs/ai-review.md`：SubAgent Code Review 報告
 - 修正 macOS 上 Vitest 測試隨機失敗（401、200 或逾時）：supertest 自開的臨時伺服器綁在 `::`、卻連到 `127.0.0.1`，可能連到同埠的其他程式。新增 `tests/setup/testServer.js` 先在 `127.0.0.1` 開好伺服器，Unit、Integration 與驗收測試皆改用它
 
 ## [1.2.0] - 2026-10-06
