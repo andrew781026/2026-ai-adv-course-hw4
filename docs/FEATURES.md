@@ -251,7 +251,7 @@
 | `SUMMER50` | 折抵 50 元 | 已失效，不可使用 |
 
 `applyCoupon(code, subtotal)` 回傳 `{ code, discount }`：
-- 未傳入（`undefined`、`null`、空字串）→ `{ code: null, discount: 0 }`
+- 未傳入（`undefined`、`null`、空字串或只有空白）→ `{ code: null, discount: 0 }`
 - 不分大小寫、去除前後空白，`code` 以大寫回傳
 - 不存在、已失效、未達門檻或非字串 → 丟出 `CouponError`
 

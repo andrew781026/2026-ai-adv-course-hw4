@@ -37,11 +37,15 @@ function normalizeCouponCode(code) {
  * Throws CouponError for unknown, expired or below-threshold coupons.
  */
 function applyCoupon(rawCode, subtotal) {
-  if (rawCode === undefined || rawCode === null || rawCode === '') {
+  if (rawCode === undefined || rawCode === null) {
     return { code: null, discount: 0 };
   }
 
+  // Blank input (e.g. an empty checkout field) means no coupon
   const code = normalizeCouponCode(rawCode);
+  if (code === '') {
+    return { code: null, discount: 0 };
+  }
   const coupon = Object.prototype.hasOwnProperty.call(COUPONS, code) ? COUPONS[code] : null;
 
   if (!coupon) {

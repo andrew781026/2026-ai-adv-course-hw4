@@ -230,6 +230,29 @@ describe('Orders API with coupon', () => {
     return { token, productId: product.body.data.id };
   }
 
+  async function placeWithCoupon(price, couponCode) {
+    const { token, productId } = await cartWithSubtotal(price);
+    const res = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...recipient, couponCode });
+    return { token, productId, res };
+  }
+
+  it.each([
+    [1600, 0],
+    [1550, 120],
+  ])('judges free shipping on the discounted subtotal (%i with FLOWER100 → fee %i)', async (price, fee) => {
+    const { res } = await placeWithCoupon(price, 'FLOWER100');
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({
+      subtotal: price,
+      discount: 100,
+      shipping_fee: fee,
+      total_amount: price - 100 + fee,
+    });
+  });
+
   it('applies SPRING10 and returns coupon fields on create and detail', async () => {
     const { token } = await cartWithSubtotal(1234);
     const res = await request(app)
@@ -263,17 +286,25 @@ describe('Orders API with coupon', () => {
     expect(res.body.data).toMatchObject({ subtotal: 900, discount: 0, coupon_code: null, total_amount: 1020 });
   });
 
-  it.each(['SUMMER50', 'NOPE', 123])('rejects coupon %j with 400 and keeps cart', async (couponCode) => {
-    const { token } = await cartWithSubtotal(1000);
-    const res = await request(app)
-      .post('/api/orders')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ ...recipient, couponCode });
+  it.each([
+    [1000, 'SUMMER50'],
+    [1000, 'NOPE'],
+    [1000, 123],
+    [799, 'FLOWER100'],
+  ])('rejects (subtotal %i, coupon %j) with 400 without creating order, deducting stock or clearing cart', async (price, couponCode) => {
+    const { token, productId, res } = await placeWithCoupon(price, couponCode);
 
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ data: null, error: 'INVALID_COUPON' });
 
+    const orders = await request(app).get('/api/orders').set('Authorization', `Bearer ${token}`);
+    expect(orders.body.data.orders).toHaveLength(0);
+
+    const product = await request(app).get(`/api/products/${productId}`);
+    expect(product.body.data.stock).toBe(5);
+
     const cart = await request(app).get('/api/cart').set('Authorization', `Bearer ${token}`);
     expect(cart.body.data.items).toHaveLength(1);
+    expect(cart.body.data.items[0]).toMatchObject({ product_id: productId, quantity: 1 });
   });
 });

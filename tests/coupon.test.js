@@ -36,7 +36,7 @@ describe('Coupon module', () => {
     expect(applyCoupon(code, 800)).toEqual({ code: 'FLOWER100', discount: 100 });
   });
 
-  it.each([undefined, null, ''])('未使用優惠碼（%j）時折扣為 0', (code) => {
+  it.each([undefined, null, '', '   '])('未使用優惠碼（%j）時折扣為 0', (code) => {
     expect(applyCoupon(code, 800)).toEqual({ code: null, discount: 0 });
   });
 
