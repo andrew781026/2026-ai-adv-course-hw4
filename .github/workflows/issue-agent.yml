@@ -1,0 +1,129 @@
+# 草稿：以 GitHub Actions 事件觸發取代本地 /loop
+# - Issue 被加上 `ready` → 執行 /work-issue <編號>
+# - Issue 分支的 CI（Unit and Integration Tests）失敗 → 讀 log 修正並推送
+#
+# 啟用前需要：
+#   1. Repo Secrets：ANTHROPIC_API_KEY（或 CLAUDE_CODE_OAUTH_TOKEN）
+#   2. Repo Secrets：ISSUE_AGENT_TOKEN（fine-grained PAT，限本 repo：Contents / Issues / Pull requests / Actions 讀寫）
+#      用預設 GITHUB_TOKEN 推送的 commit 不會觸發 test.yml，PR 會卡在沒有 CI 結果
+#   3. 已安裝 Claude GitHub App，或改由 ISSUE_AGENT_TOKEN 操作
+name: Issue Agent
+
+on:
+  issues:
+    types: [labeled]
+  workflow_run:
+    workflows: ["Unit and Integration Tests"]
+    types: [completed]
+
+# 同時只處理一個 Issue（對應 loop.md「同時只處理一個 Issue」）
+concurrency:
+  group: issue-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: read
+  id-token: write
+
+jobs:
+  work-issue:
+    name: Work on ready issue
+    # 只處理 repo 擁有者自己開、且由擁有者本人加上 ready 的 Issue（公開 repo 防止陌生人指揮 AI）
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'ready' &&
+      github.event.issue.state == 'open' &&
+      github.event.issue.user.login == github.repository_owner &&
+      github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.ISSUE_AGENT_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Skip when another issue is in progress or in review
+        id: busy
+        env:
+          GH_TOKEN: ${{ secrets.ISSUE_AGENT_TOKEN }}
+        run: |
+          busy=$(gh issue list --author "${{ github.repository_owner }}" --state open \
+            --json number,labels \
+            -q '[.[] | select(any(.labels[]; .name == "in-progress" or .name == "in-review"))] | length')
+          echo "count=$busy" >> "$GITHUB_OUTPUT"
+
+      - name: Run /work-issue
+        if: steps.busy.outputs.count == '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.ISSUE_AGENT_TOKEN }}
+          prompt: |
+            /work-issue ${{ github.event.issue.number }}
+
+            你在 GitHub Actions runner 上執行，沒有人可以回答問題；遇到需要人工判斷的情況，依 Skill 的「失敗處理」改為 needs-human 後結束。
+            完成後依 .claude/loop.md 的「每輪回報」格式在 Issue 留言。
+          claude_args: |
+            --max-turns 150
+            --allowedTools "Read,Edit,Write,Glob,Grep,Agent,Skill,Bash(gh issue:*),Bash(gh pr:*),Bash(gh run:*),Bash(gh api user:*),Bash(git:*),Bash(npm run test:*),Bash(npm run openapi),Bash(npm ci)"
+            --disallowedTools "Edit(./tests/acceptance/**),Write(./tests/acceptance/**),Bash(gh pr merge:*),Bash(git push origin main:*),Bash(git push --force:*),Bash(git push -f:*)"
+
+  fix-ci:
+    name: Fix failed CI on issue branch
+    # 只處理本 repo（非 fork）issue-* 分支的失敗 CI
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      startsWith(github.event.workflow_run.head_branch, 'issue-') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout issue branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+          token: ${{ secrets.ISSUE_AGENT_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fix CI failure
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.ISSUE_AGENT_TOKEN }}
+          prompt: |
+            分支 ${{ github.event.workflow_run.head_branch }} 的 CI 失敗（run id：${{ github.event.workflow_run.id }}）。
+            依 .claude/loop.md 第 2 步處理：
+            1. 從分支名稱 issue-<編號>-... 取得 Issue 編號，確認該 Issue 是 ${{ github.repository_owner }} 開的、仍為 open 且帶 in-review；不符就結束。
+            2. 計算 Issue 上「Loop 回報」留言數；合計超過 3 輪 → 留言說明並改為 needs-human 後結束。
+            3. 執行 gh run view ${{ github.event.workflow_run.id }} --log-failed 取得 log，派 test-runner 分析。
+            4. 在此分支修正（不得修改 tests/acceptance/、不得跳過或放寬測試），跑 npm run test:unit 與 npm run test:integration 通過後 commit、push。
+            5. 依「每輪回報」格式在 Issue 留言。不得合併 PR。
+          claude_args: |
+            --max-turns 60
+            --allowedTools "Read,Edit,Write,Glob,Grep,Agent,Bash(gh issue:*),Bash(gh pr:*),Bash(gh run:*),Bash(git:*),Bash(npm run test:*),Bash(npm run openapi)"
+            --disallowedTools "Edit(./tests/acceptance/**),Write(./tests/acceptance/**),Bash(gh pr merge:*),Bash(git push origin main:*),Bash(git push --force:*),Bash(git push -f:*)"
