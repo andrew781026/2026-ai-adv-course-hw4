@@ -204,3 +204,76 @@ describe('Orders API', () => {
     expect(again.body).toHaveProperty('error', 'INVALID_STATUS');
   });
 });
+
+describe('Orders API with coupon', () => {
+  const { getAdminToken } = require('./setup');
+  const recipient = {
+    recipientName: '優惠碼收件人',
+    recipientEmail: 'coupon@example.com',
+    recipientAddress: '台北市測試路 1 號',
+    shippingMethod: 'home_delivery',
+    isRemoteArea: false,
+    isExpress: false,
+  };
+
+  async function cartWithSubtotal(price) {
+    const adminToken = await getAdminToken();
+    const product = await request(app)
+      .post('/api/admin/products')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: `優惠碼測試花 ${price}`, description: 'test', price, stock: 5, image_url: 'https://example.com/a.jpg' });
+    const { token } = await registerUser();
+    await request(app)
+      .post('/api/cart')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ productId: product.body.data.id, quantity: 1 });
+    return { token, productId: product.body.data.id };
+  }
+
+  it('applies SPRING10 and returns coupon fields on create and detail', async () => {
+    const { token } = await cartWithSubtotal(1234);
+    const res = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...recipient, couponCode: 'spring10' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({
+      subtotal: 1234,
+      discount: 123,
+      coupon_code: 'SPRING10',
+      shipping_fee: 120,
+      total_amount: 1231,
+    });
+
+    const detail = await request(app)
+      .get(`/api/orders/${res.body.data.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(detail.body.data).toMatchObject({ coupon_code: 'SPRING10', discount: 123, total_amount: 1231 });
+  });
+
+  it('returns discount 0 and null coupon_code without a coupon', async () => {
+    const { token } = await cartWithSubtotal(900);
+    const res = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send(recipient);
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ subtotal: 900, discount: 0, coupon_code: null, total_amount: 1020 });
+  });
+
+  it.each(['SUMMER50', 'NOPE', 123])('rejects coupon %j with 400 and keeps cart', async (couponCode) => {
+    const { token } = await cartWithSubtotal(1000);
+    const res = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...recipient, couponCode });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ data: null, error: 'INVALID_COUPON' });
+
+    const cart = await request(app).get('/api/cart').set('Authorization', `Bearer ${token}`);
+    expect(cart.body.data.items).toHaveLength(1);
+  });
+});

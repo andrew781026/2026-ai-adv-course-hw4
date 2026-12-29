@@ -245,6 +245,10 @@
                   },
                   "isExpress": {
                     "type": "boolean"
+                  },
+                  "couponCode": {
+                    "type": "string",
+                    "description": "優惠碼（選填，不分大小寫）。FLOWER100 滿 800 折 100；SPRING10 打 9 折最多折 300"
                   }
                 }
               }
@@ -270,6 +274,15 @@
                         },
                         "subtotal": {
                           "type": "integer"
+                        },
+                        "discount": {
+                          "type": "integer",
+                          "description": "優惠碼折扣金額，未使用時為 0"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "使用的優惠碼（大寫）"
                         },
                         "shipping_fee": {
                           "type": "integer"
@@ -367,6 +380,15 @@
                               "subtotal": {
                                 "type": "integer"
                               },
+                              "discount": {
+                                "type": "integer",
+                                "description": "優惠碼折扣金額，未使用時為 0"
+                              },
+                              "coupon_code": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "使用的優惠碼（大寫）"
+                              },
                               "shipping_fee": {
                                 "type": "integer"
                               },
@@ -451,6 +473,15 @@
                         },
                         "subtotal": {
                           "type": "integer"
+                        },
+                        "discount": {
+                          "type": "integer",
+                          "description": "優惠碼折扣金額，未使用時為 0"
+                        },
+                        "coupon_code": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "使用的優惠碼（大寫）"
                         },
                         "shipping_fee": {
                           "type": "integer"
