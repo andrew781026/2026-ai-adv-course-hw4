@@ -1,7 +1,12 @@
 {
   "permissions": {
     "deny": [
-      "Edit(./tests/acceptance/**)"
+      "Edit(./tests/acceptance/**)",
+      "Bash(git push origin main)",
+      "Bash(git push origin main:*)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git push -f origin main)",
+      "Bash(git push --force origin main)"
     ]
   }
 }
