@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Added
+- 結帳優惠碼（#4）：新增 `src/utils/coupon.js`；`POST /api/orders` 接受選填 `couponCode`，訂單新增 `discount`、`coupon_code` 欄位，建立訂單、訂單詳情與列表皆回傳；無效優惠碼回 400 `INVALID_COUPON`，不建立訂單、不扣庫存、不清空購物車；免運門檻改以折扣後小計判斷
+
 ### Changed
 - 抽出 `src/services/orderService.js`（訂單查詢、序列化與建單 transaction）與 `src/services/paymentService.js`（QueryTradeInfo 結果判斷與付款狀態更新）
 - 新增 `src/utils/validators.js` 統一路由輸入驗證；Shipping 模組改以規則表描述，單元測試改為 table-driven
