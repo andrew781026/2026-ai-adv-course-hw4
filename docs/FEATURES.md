@@ -15,7 +15,7 @@
 | 後台訂單管理 | ✅ 完成 | 訂單查詢與狀態篩選 |
 | 前台頁面 | ✅ 完成 | EJS + Tailwind CSS |
 | 後台頁面 | ✅ 完成 | EJS + Tailwind CSS |
-| 測試 | ✅ 完成 | 115 項 Unit/API + 10 項 Integration + 1 項綠界真實付款 E2E |
+| 測試 | ✅ 完成 | 119 項 Unit/API + 10 項 Integration + 1 項綠界真實付款 E2E |
 | API 文件 | ✅ 完成 | Swagger/OpenAPI 生成與 Postman Collection 自動轉換 |
 
 ---
@@ -315,6 +315,8 @@
 | limit | integer | 10 | 正整數，超過 50 以 50 計 |
 
 **回應格式**（與 `GET /api/admin/orders` 相同）：`{ data: { orders: [...], pagination: { page, limit, total, totalPages } }, error, message }`；超過最後一頁時 `orders` 為空陣列。
+
+**已知限制**：前端訂單頁（`public/js/pages/orders.js`）尚無分頁 UI（Issue #8 列為選做），以 `limit=50` 顯示最新 50 筆。
 
 **錯誤情境**：
 

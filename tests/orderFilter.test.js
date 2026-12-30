@@ -1,4 +1,5 @@
 const { app, request, getAdminToken, registerUser } = require('./setup');
+const db = require('../src/database');
 
 const recipient = {
   recipientName: '篩選測試收件人',
@@ -128,6 +129,29 @@ describe('GET /api/orders filter and pagination', () => {
     const mine = await listOrders(token, '?limit=50');
     expect(mine.body.data.pagination.total).toBe(12);
     expect(mine.body.data.orders.some((o) => otherIds.includes(o.id))).toBe(false);
+  });
+
+  it('sorts by created_at before insertion order', async () => {
+    const { token: sortToken } = await registerUser();
+    const [first, second, third] = await createOrders(sortToken, 3);
+    // Make the most recently inserted order the oldest one
+    db.prepare("UPDATE orders SET created_at = datetime('now', '-1 day') WHERE id = ?").run(third);
+    db.prepare("UPDATE orders SET created_at = datetime('now', '+1 day') WHERE id = ?").run(first);
+
+    const res = await listOrders(sortToken);
+    expect(res.body.data.orders.map((o) => o.id)).toEqual([first, second, third]);
+  });
+
+  it.each([
+    '?page=9007199254740000&limit=1',
+    '?page=900000000000000&limit=1',
+    '?page=180143985094819&limit=50',
+  ])('returns an empty page for a very large but safe %s', async (query) => {
+    const res = await listOrders(token, query);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.orders).toEqual([]);
+    expect(res.body.data.pagination.total).toBe(12);
   });
 
   it('requires authentication', async () => {
