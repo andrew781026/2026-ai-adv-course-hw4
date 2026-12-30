@@ -16,7 +16,17 @@ const {
   createOrderFromCart
 } = require('../services/orderService');
 const { isTradePaid, markOrderPaid } = require('../services/paymentService');
-const { isNonEmptyString } = require('../utils/validators');
+const { isNonEmptyString, parsePositiveInteger } = require('../utils/validators');
+
+const ORDER_STATUSES = ['pending', 'paid', 'failed'];
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
+
+// Absent → default; present → must be a positive integer string (arrays such as ?page=1&page=2 are rejected)
+function parsePageParam(value, defaultValue) {
+  if (value === undefined) return defaultValue;
+  return typeof value === 'string' ? parsePositiveInteger(value) : null;
+}
 
 const router = express.Router();
 
@@ -246,10 +256,29 @@ router.post('/', (req, res) => {
  * @openapi
  * /api/orders:
  *   get:
- *     summary: 自己的訂單列表
+ *     summary: 自己的訂單列表（可依狀態篩選並分頁，依建立時間由新到舊）
  *     tags: [Orders]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [pending, paid, failed]
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         description: 每頁筆數，超過 50 以 50 計
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 10
  *     responses:
  *       200:
  *         description: 成功
@@ -289,17 +318,64 @@ router.post('/', (req, res) => {
  *                             type: string
  *                           created_at:
  *                             type: string
+ *                     pagination:
+ *                       type: object
+ *                       properties:
+ *                         page:
+ *                           type: integer
+ *                         limit:
+ *                           type: integer
+ *                         total:
+ *                           type: integer
+ *                         totalPages:
+ *                           type: integer
  *                 error:
  *                   type: string
  *                   nullable: true
  *                 message:
  *                   type: string
+ *       400:
+ *         description: status 不在允許值內，或 page、limit 不是正整數（VALIDATION_ERROR）
  */
 router.get('/', (req, res) => {
-  const orders = listOrdersForUser(req.user.userId);
+  const { status } = req.query;
+
+  if (status !== undefined && !ORDER_STATUSES.includes(status)) {
+    return res.status(400).json({
+      data: null,
+      error: 'VALIDATION_ERROR',
+      message: 'status 必須為 pending、paid 或 failed'
+    });
+  }
+
+  const page = parsePageParam(req.query.page, 1);
+  const requestedLimit = parsePageParam(req.query.limit, DEFAULT_PAGE_SIZE);
+  if (page === null || requestedLimit === null) {
+    return res.status(400).json({
+      data: null,
+      error: 'VALIDATION_ERROR',
+      message: 'page 與 limit 必須為正整數'
+    });
+  }
+
+  const limit = Math.min(requestedLimit, MAX_PAGE_SIZE);
+  const offset = (page - 1) * limit;
+  if (!Number.isSafeInteger(offset)) {
+    return res.status(400).json({ data: null, error: 'VALIDATION_ERROR', message: 'page 超出範圍' });
+  }
+
+  const { orders, total } = listOrdersForUser({
+    userId: req.user.userId,
+    status: status || null,
+    limit,
+    offset
+  });
 
   res.json({
-    data: { orders: orders.map(serializeOrder) },
+    data: {
+      orders: orders.map(serializeOrder),
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
+    },
     error: null,
     message: '成功'
   });

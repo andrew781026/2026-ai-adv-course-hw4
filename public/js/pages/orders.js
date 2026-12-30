@@ -15,7 +15,8 @@ createApp({
 
     onMounted(async function () {
       try {
-        const res = await apiFetch('/api/orders');
+        // The API is paginated (default 10); fetch the maximum page size for the list view
+        const res = await apiFetch('/api/orders?limit=50');
         orders.value = res.data.orders;
       } catch (e) {
         orders.value = [];

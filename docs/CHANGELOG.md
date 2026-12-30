@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- 我的訂單篩選與分頁（#8）：`GET /api/orders` 支援 `status`、`page`、`limit`（最大 50），回應新增 `pagination`；不合法參數回 400 `VALIDATION_ERROR`；前端訂單頁改為一次取 50 筆
 - 結帳優惠碼（#4）：新增 `src/utils/coupon.js`；`POST /api/orders` 接受選填 `couponCode`，訂單新增 `discount`、`coupon_code` 欄位，建立訂單、訂單詳情與列表皆回傳；無效優惠碼回 400 `INVALID_COUPON`，不建立訂單、不扣庫存、不清空購物車；免運門檻改以折扣後小計判斷
 
 ### Changed
